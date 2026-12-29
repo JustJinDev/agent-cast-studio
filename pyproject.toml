@@ -1,0 +1,7 @@
+[project]
+name = "agent-cast-studio"
+version = "0.1.0"
+description = "Agent Skill and local collaboration dashboard for Claude Code, Codex and Antigravity"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []

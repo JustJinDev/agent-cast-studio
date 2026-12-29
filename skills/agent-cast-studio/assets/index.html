@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Agent Cast Studio</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #ffffff; --side: #f7f7f5; --hover: #efeeeb; --active: #e6e4df; --line: #e3e1dc;
+    --text: #1f1e1c; --soft: #57544e; --muted: #716d66;
+    --accent: #2f5fd0; --run: #18794e; --ask: #9a5b00; --bad: #c0362c;
+    --claude: #b8532f; --codex: #18794e; --antigravity: #2f5fd0;
+    --mark-claude: #f47230; --mark-codex: #00b894; --mark-antigravity: #257de0; /* 图表用色，色弱也能分清 */
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1a; --side: #222221; --hover: #2b2b29; --active: #363633; --line: #373734;
+      --text: #ecebe7; --soft: #c2bfb7; --muted: #9b978e;
+      --accent: #8fb0ff; --run: #5fc992; --ask: #e5ac52; --bad: #f28b82;
+      --claude: #e8926f; --codex: #5fc992; --antigravity: #8fb0ff;
+      --mark-claude: #e76624; --mark-codex: #00a888; --mark-antigravity: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; grid-template-columns: clamp(320px, 30vw, 440px) minmax(0, 1fr); height: 100dvh;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+
+  /* 左栏：会话树 */
+  #side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
+  .bar { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .bar h1 { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .bar nav { display: flex; gap: 14px; font-size: 13px; font-weight: 400; }
+  .bar nav [aria-current=true] { color: var(--text); font-weight: 600; }
+  #status:empty { display: none; }
+  #status { display: block; margin: -6px 0 10px; font-size: 12px; font-weight: 400; color: var(--muted); }
+  #search { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  #search::placeholder { color: var(--muted); }
+  #views { display: flex; gap: 4px; margin-top: 10px; }
+  #views button { flex: 1; padding: 5px 4px; border-radius: 6px; text-align: center; color: var(--soft); white-space: nowrap; }
+  #views button:hover { background: var(--hover); }
+  #views button[aria-pressed=true] { background: var(--active); color: var(--text); font-weight: 600; }
+  #tree { flex: 1; overflow-y: auto; padding: 4px 8px 24px; overscroll-behavior: contain; }
+  #tree h2 { margin: 16px 8px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .node { display: flex; align-items: stretch; border-radius: 7px; }
+  .node:hover { background: var(--hover); }
+  .node.on { background: var(--active); }
+  .fold { flex: none; width: 24px; text-align: center; color: var(--muted); }
+  .row { flex: 1; min-width: 0; padding: 7px 10px 7px 0; }
+  .row b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .root > .node b { font-weight: 600; }
+  .meta { display: flex; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .meta .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .kids { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--line); }
+  .claude { color: var(--claude); } .codex { color: var(--codex); } .antigravity { color: var(--antigravity); }
+  .running { color: var(--run); } .asking { color: var(--ask); } .failed { color: var(--bad); }
+  .running::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+  .none { padding: 40px 20px; text-align: center; color: var(--muted); }
+
+  #quota { display: grid; gap: 2px; margin: -4px 0 10px; font-size: 12px; color: var(--muted); }
+  #quota div { display: flex; gap: 8px; justify-content: space-between; }
+  #quota button { color: var(--accent); white-space: nowrap; }
+  .low { color: var(--bad); }
+
+  /* 沟通图：左边是泳道，右边是说的话 */
+  .tabs { display: flex; gap: 18px; margin: 8px 0 -12px; }
+  .tabs button { padding: 4px 0 8px; color: var(--soft); border-bottom: 2px solid transparent; }
+  .tabs button[aria-pressed=true] { color: var(--text); font-weight: 600; border-color: var(--text); }
+  .sum { margin: 16px 0 8px; color: var(--soft); }
+  .team { width: 100%; margin-bottom: 20px; }
+  .team td { padding: 7px 12px 7px 0; min-width: 0; font-size: 13px; }
+  .team td:nth-child(2) { width: 100%; overflow-wrap: anywhere; }
+  .team td:not(:nth-child(2)) { white-space: nowrap; }
+  .ev { position: relative; padding: 9px 0 13px; min-height: 44px; }
+  .ev > svg { position: absolute; left: 0; top: 0; height: 100%; overflow: visible; }
+  .evhead { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 13px; }
+  .evhead .at { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .say { margin: 2px 0 0; }
+  .say summary { list-style: none; color: var(--text); font-size: 14px; }
+  .say summary::-webkit-details-marker { display: none; }
+  .say summary span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .say[open] summary span { display: none; }
+  .say[open] summary::after { content: "收起"; color: var(--accent); font-size: 13px; }
+  .say .text { margin-top: 4px; padding: 10px 14px; border-radius: 9px; background: var(--side); }
+  .say .text pre { background: var(--bg); }
+  .steps { font-size: 12px; color: var(--accent); }
+  .steps:hover { text-decoration: underline; }
+  .通过 { color: var(--run); } .返工 { color: var(--ask); } .放弃 { color: var(--bad); }
+
+  /* 右栏：对话 */
+  #main { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .page { max-width: 860px; margin: 0 auto; padding: 0 28px 64px; }
+  .head { position: sticky; top: 0; z-index: 1; margin: 0 -28px; padding: 14px 28px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .head h2 { margin: 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  #back { display: none; margin-bottom: 4px; padding: 6px 0; color: var(--accent); }
+  .info { padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+  .info p { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .info p:last-child { margin: 0; }
+  .link { color: var(--accent); overflow-wrap: anywhere; }
+  .link:hover { text-decoration: underline; }
+  .copy { margin-top: 4px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; }
+  .copy:hover { background: var(--hover); }
+  .more { display: block; margin: 18px auto 0; color: var(--accent); }
+  .turn { padding: 20px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 90px; }
+  .turn:last-child { border: 0; }
+  .who { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+  .who strong { font-weight: 600; }
+  .ask { padding: 10px 14px; border-radius: 9px; background: var(--side); }
+  .reply { margin-top: 14px; }
+  .text { overflow-wrap: anywhere; }
+  .text > * { margin: 0 0 8px; } .text > :last-child { margin: 0; }
+  .text .p { white-space: pre-wrap; }
+  .text h4 { font-size: 14px; }
+  .text code { font: 12.5px var(--mono); padding: 1px 4px; border-radius: 4px; background: var(--hover); }
+  pre { margin: 0; padding: 10px 12px; border-radius: 7px; background: var(--side); font: 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ask pre { background: var(--bg); }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; }
+  th, td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 90px; }
+  .long { max-height: 260px; overflow: auto; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  summary:hover { color: var(--text); }
+  .step { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--line); font-size: 13px; color: var(--soft); }
+  .step.bad { border-color: var(--bad); }
+  .step pre { max-height: 220px; overflow: auto; margin-top: 4px; }
+
+  /* 统计 */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; }
+  .seg { display: flex; gap: 2px; }
+  .seg button { padding: 4px 11px; border-radius: 6px; color: var(--soft); }
+  .seg button:hover { background: var(--hover); }
+  .seg button[aria-pressed=true] { background: var(--active); color: var(--text); font-weight: 600; }
+  .big { display: flex; flex-wrap: wrap; gap: 12px 44px; margin: 22px 0 10px; }
+  .big div { font-size: 13px; color: var(--muted); }
+  .big b { display: block; font-size: 26px; line-height: 1.25; font-weight: 600; color: var(--text); }
+  .note { margin: 0; font-size: 12px; color: var(--muted); }
+  .page h3 { margin: 32px 0 8px; font-size: 15px; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--soft); }
+  .dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--c); }
+  .c-claude { --c: var(--mark-claude); } .c-codex { --c: var(--mark-codex); } .c-antigravity { --c: var(--mark-antigravity); }
+  .plot { position: relative; height: 180px; margin: 16px 0 26px 44px; }
+  .plot i { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .plot i span { position: absolute; right: 100%; top: -9px; padding-right: 8px; font: normal 11px/18px var(--mono); color: var(--muted); }
+  .cols { position: absolute; inset: 0; display: flex; }
+  .col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+  .col:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+  .col > span { width: 62%; max-width: 24px; min-height: 2px; background: var(--c); }
+  .col > span:first-child { border-radius: 4px 4px 0 0; }
+  .col em { position: absolute; top: 100%; margin-top: 5px; font: normal 11px/1.4 inherit; font-size: 11px; font-style: normal; color: var(--muted); white-space: nowrap; }
+  #tip { position: fixed; z-index: 9; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px #0002; font-size: 12px; white-space: pre-line; pointer-events: none; }
+  .nums { width: 100%; font-size: 13px; }
+  .nums th, .nums td { min-width: 0; padding: 7px 14px 7px 0; white-space: nowrap; }
+  .nums th { font-weight: 500; font-size: 12px; color: var(--muted); }
+  .nums .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .nums tr > :last-child { padding-right: 0; }
+  .nums .sect th { padding-top: 16px; color: var(--text); font-weight: 600; }
+  .nums .name { width: 100%; max-width: 0; min-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .nums .name .link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .meter { display: inline-block; width: 90px; height: 8px; margin-right: 8px; vertical-align: 1px; }
+  .meter span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--muted); }
+
+  /* 清理 */
+  .item { display: flex; gap: 4px 16px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .item p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .act { flex: none; color: var(--accent); white-space: nowrap; }
+  .act:hover { text-decoration: underline; }
+  .cmd { margin-top: 6px; }
+  .group { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; margin-top: 18px; font-weight: 600; }
+
+  /* Skills */
+  .place { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 4px 16px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .place p { margin: 2px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .pick { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 330px; }
+  .pick select { width: 210px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+  .pick button { padding: 4px 11px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; }
+  .pick button:hover { background: var(--hover); }
+  .pick button.sure { border-color: var(--ask); color: var(--ask); }
+  .ok { color: var(--run); }
+
+  @media (max-width: 860px) {
+    .place { grid-template-columns: minmax(0, 1fr); }
+    .pick { justify-content: flex-start; max-width: none; }
+    .pick select { flex: 1; min-width: 180px; padding: 9px 6px; font-size: 16px; }
+    .pick button { padding: 9px 14px; }
+    .act { padding: 6px 0; }
+    .meter { display: none; }
+    .big { gap: 12px 28px; } .big b { font-size: 22px; }
+    .seg button { padding: 8px 11px; }
+    body { grid-template-columns: minmax(0, 1fr); }
+    #side { border: 0; }
+    body:not(.reading) #main, body.reading #side { display: none; }
+    #back { display: inline-block; }
+    #search { font-size: 16px; } /* 小于 16px 时 iOS 会自动放大页面 */
+    #views button { padding: 9px 4px; }
+    .row { padding-top: 10px; padding-bottom: 10px; }
+    .fold { width: 32px; }
+    .page { padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
+    .head { margin: 0 -16px; padding: 6px 16px 10px; }
+    .head h2 { font-size: 16px; }
+    .tabs { margin-bottom: -10px; }
+    .team tr { display: grid; grid-template-columns: 1fr auto auto; border-bottom: 1px solid var(--line); padding: 6px 0; }
+    .team td { border: 0; padding: 1px 12px 1px 0; }
+    .team td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+    .copy { width: 100%; padding: 10px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<aside id="side" aria-label="会话">
+  <div class="bar">
+    <h1>Agent Cast Studio <nav aria-label="页面"><button class="link" id="nav-stats" data-key="stats">统计</button><button class="link" id="nav-cleanup" data-key="cleanup">清理</button><button class="link" id="nav-skills" data-key="skills">Skills</button></nav></h1>
+    <span id="status" role="status">正在读取…</span>
+    <div id="quota" aria-label="剩余额度"></div>
+    <input id="search" type="search" placeholder="搜索标题、目录或会话 ID" aria-label="搜索会话">
+    <div id="views">
+      <button data-view="cast">协作 <span></span></button>
+      <button data-view="cli">命令行 <span></span></button>
+      <button data-view="all">全部 <span></span></button>
+    </div>
+  </div>
+  <div id="tree"></div>
+</aside>
+<main id="main"><div class="none">选择一个会话查看对话</div></main>
+<div id="tip" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const AGENT = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+const STATE = { running: "进行中", asking: "结尾有提问", done: "已答复", stopped: "被中断", failed: "调用失败", stale: "久未更新" };
+const EMPTY = {
+  cast: "还没有派单。在任意一个 Agent 里让它派给别的 Agent，就会出现在这里。",
+  cli: "没有找不到主控的命令行会话。",
+  all: "本机还没有会话。",
+};
+const wide = matchMedia("(min-width: 861px)");
+
+let sessions = [], byKey = new Map(), kids = new Map(), version = "", loading = 0, unreadable = 0;
+let flow = null, quota = {}, asking = false, part = ""; // part：地址里 ~ 后面的部分，chat 或第几轮
+let view = "cast", viewChosen = false, query = "", selected = "", detail = null, showAll = false, shownLimit = 100;
+const folds = new Map(); // 用户手动展开或收起过的节点
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const agentTag = (a) => `<span class="${esc(a)}">${esc(AGENT[a] || a)}</span>`;
+const stateTag = (s) => `<span class="${esc(s)}">${esc(STATE[s] || s)}</span>`;
+const verdictTag = (v) => `<span class="${esc(v.result)}" title="${esc(v.why)}">验收${esc(v.result)}</span>`;
+const pad = (n) => String(n).padStart(2, "0");
+
+function when(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000), now = new Date(), ago = (now - d) / 1000;
+  if (ago < 60) return "刚刚";
+  if (ago < 3600) return `${Math.floor(ago / 60)} 分钟前`;
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return hm;
+  const day = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return d.getFullYear() === now.getFullYear() ? day : `${d.getFullYear()}年${day}`;
+}
+function span(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return `${sec} 秒`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+  return `${Math.floor(sec / 3600)} 小时 ${Math.floor(sec % 3600 / 60)} 分`;
+}
+const count = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n || 0);
+
+// 只处理常见的 Markdown；先转义再加标签，日志内容不会变成网页代码
+function rich(source) {
+  return String(source || "").split(/^(```[^\n]*\n[\s\S]*?(?:^```[^\S\n]*$|$(?![\s\S])))/m).map((part) => {
+    if (part.startsWith("```")) return `<pre>${esc(part.replace(/^```[^\n]*\n/, "").replace(/\n?```\s*$/, ""))}</pre>`;
+    return part.split(/\n{2,}/).filter((p) => p.trim()).map((p) => {
+      const html = esc(p.replace(/^\n+|\n+$/g, ""))
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, name, url) => /^https?:/.test(url) ? `<a class="link" href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>` : name)
+        .replace(/^(\s*)[-*] /gm, "$1• ");
+      const lines = html.split("\n"), at = lines.findIndex((l, i) => l.startsWith("|") && /^\|[\s:|-]+$/.test(lines[i + 1] || ""));
+      if (at >= 0) {
+        let end = at; while (lines[end]?.startsWith("|")) end++;
+        const cells = (l, tag) => `<tr>${l.replace(/^\||\|\s*$/g, "").split("|").map((c) => `<${tag}>${c.trim()}</${tag}>`).join("")}</tr>`;
+        const side = (part) => part.length ? `<div class="p">${part.join("\n")}</div>` : "";
+        return `${side(lines.slice(0, at))}<div class="table"><table>${cells(lines[at], "th")}${lines.slice(at + 2, end).map((l) => cells(l, "td")).join("")}</table></div>${side(lines.slice(end))}`;
+      }
+      const head = html.match(/^#{1,6} ([^\n]+)\n?([\s\S]*)$/);
+      return head ? `<h4>${head[1]}</h4>${head[2] ? `<div class="p">${head[2]}</div>` : ""}` : `<div class="p">${html}</div>`;
+    }).join("");
+  }).join("");
+}
+
+// ---------- 会话树 ----------
+
+function index() {
+  byKey = new Map(sessions.map((s) => [s.key, s]));
+  kids = new Map();
+  for (const s of sessions) {
+    // 沿父级往上走，遇到自己说明来源行写成了环，当作没有父级
+    let up = byKey.get(s.parent), seen = new Set([s.key]);
+    while (up && !seen.has(up.key)) { seen.add(up.key); up = byKey.get(up.parent); }
+    s.up = up ? null : byKey.get(s.parent)?.key || null;
+    if (s.up) kids.set(s.up, [...(kids.get(s.up) || []), s]);
+  }
+  for (const list of kids.values()) list.sort((a, b) => a.created - b.created);
+  const measure = (s) => {
+    s.all = (kids.get(s.key) || []).flatMap((k) => [k, ...measure(k)]);
+    s.latest = Math.max(s.updated, ...s.all.map((k) => k.updated));
+    s.live = s.state === "running" || s.all.some((k) => k.state === "running");
+    return s.all;
+  };
+  sessions.filter((s) => !s.up).forEach(measure);
+}
+
+const roots = (name) => sessions.filter((s) => !s.up && (name === "all" || (name === "cast" ? s.all.length : !s.all.length && s.kind === "cli")));
+const matches = (s) => [s.title, s.cwd, s.id, AGENT[s.agent]].some((v) => String(v || "").toLowerCase().includes(query));
+
+function team(s) { // 主控模式：谁在指挥、指挥了哪些
+  const n = {};
+  for (const k of s.all) n[k.agent] = (n[k.agent] || 0) + 1;
+  return Object.entries(n).map(([a, c]) => `${agentTag(a)} ×${c}`).join("、");
+}
+
+function node(s, root) {
+  const list = kids.get(s.key) || [];
+  const open = query ? true : folds.get(s.key) ?? (s.live || list.length <= 4 || s.all.some((k) => k.key === selected));
+  const lead = root && list.length ? `${agentTag(s.agent)} → ${team(s)}` : agentTag(s.agent) + (s.inferred ? "（推测）" : "");
+  return `<div class="${root ? "root" : ""}">
+    <div class="node ${s.key === selected ? "on" : ""}">
+      ${list.length ? `<button class="fold" data-fold="${esc(s.key)}" data-open="${open}" aria-expanded="${open}" aria-label="${open ? "收起" : "展开"}子会话">${open ? "▾" : "▸"}</button>` : `<span class="fold"></span>`}
+      <button class="row" data-key="${esc(s.key)}" ${s.key === selected ? 'aria-current="true"' : ""} title="${esc(s.title)}">
+        <b>${esc(s.title)}</b>
+        <span class="meta"><span class="grow">${lead}</span>${s.verdict ? verdictTag(s.verdict) : stateTag(s.state)}<span>${when(root ? s.latest : s.updated)}</span></span>
+      </button>
+    </div>
+    ${open && list.length ? `<div class="kids">${list.map((k) => node(k, false)).join("")}</div>` : ""}
+  </div>`;
+}
+
+function drawTree() {
+  for (const b of document.querySelectorAll("#views button")) {
+    b.setAttribute("aria-pressed", b.dataset.view === view);
+    b.querySelector("span").textContent = roots(b.dataset.view).length;
+  }
+  $("status").textContent = loading ? `正在读取，还剩 ${loading} 个` : unreadable ? `${unreadable} 个会话读不了` : "";
+  $("status").title = unreadable ? "通常是缺少 zstd 命令，安装后就能读取压缩过的 Codex 会话" : "";
+
+  const list = roots(view).filter((s) => !query || matches(s) || s.all.some(matches)).sort((a, b) => b.latest - a.latest);
+  const today = new Date().setHours(0, 0, 0, 0) / 1000;
+  const shown = list.slice(0, shownLimit);
+  const groups = [
+    ["进行中", shown.filter((s) => s.live)],
+    ["今天", shown.filter((s) => !s.live && s.latest >= today)],
+    ["更早", shown.filter((s) => !s.live && s.latest < today)],
+  ];
+  const html = groups.filter(([, g]) => g.length).map(([name, g]) => `<h2>${name}</h2>${g.map((s) => node(s, true)).join("")}`).join("")
+    + (list.length > shownLimit ? `<button class="more" data-more>再显示 100 个（共 ${list.length} 个）</button>` : "");
+  paint($("tree"), html || `<div class="none">${query ? "没有匹配的会话" : loading ? "正在读取会话…" : EMPTY[view]}</div>`);
+}
+
+// 内容没变就不动页面；变了也保留滚动位置和键盘焦点
+function paint(el, html) {
+  if (el.painted === html) return;
+  const top = el.scrollTop, f = el.contains(document.activeElement) ? document.activeElement : null;
+  const again = f && (f.dataset.key ? `[data-key="${CSS.escape(f.dataset.key)}"]` : f.dataset.pane ? `[data-pane="${f.dataset.pane}"]` : f.dataset.fold ? `[data-fold="${CSS.escape(f.dataset.fold)}"]` : f.id ? `#${f.id}` : "");
+  el.innerHTML = html;
+  el.painted = html;
+  el.scrollTop = top;
+  if (again) el.querySelector(again)?.focus({ preventScroll: true });
+}
+
+// ---------- 对话 ----------
+
+const head = (d, tab) => `<header class="head"><button id="back">‹ 返回列表</button><h2>${esc(d.title)}</h2>
+  <div class="facts">${agentTag(d.agent)}${d.model ? `<span>${esc(d.model)}</span>` : ""}${stateTag(d.state)}${d.verdict ? verdictTag(d.verdict) : ""}<span>执行 ${span(d.active)}</span><span>${d.turns} 轮</span></div>
+  ${tab ? `<div class="tabs"><button data-pane="flow" aria-pressed="${tab === "flow"}">沟通图</button><button data-pane="chat" aria-pressed="${tab === "chat"}">你和它的完整对话</button></div>` : ""}</header>`;
+
+// 重画右栏，保留用户展开过的内容
+function repaint(html) {
+  const main = $("main");
+  const opened = new Set([...main.querySelectorAll("details[open][data-keep]")].map((e) => e.dataset.keep));
+  if (main.painted === html) return;
+  paint(main, html);
+  for (const e of main.querySelectorAll("details[data-keep]")) e.open = opened.has(e.dataset.keep);
+}
+
+// ---------- 沟通图 ----------
+
+const LANE = 20, MAX_LANES = 9;
+
+// 每个参与者占一条竖线；结束后把位置让给后来的，并行越多线越多
+function lanes(events, root) {
+  const last = new Map(), lane = new Map([["user", 0], [root, 1]]), rows = [];
+  events.forEach((e, i) => { last.set(e.a, i); last.set(e.b, i); });
+  const busy = new Set([0, 1]), live = new Map([["user", 0], [root, 1]]);
+  let width = 2;
+  events.forEach((e, i) => {
+    const fresh = [];
+    for (const k of [e.a, e.b]) {
+      if (live.has(k)) continue;
+      let n = 2;
+      while (busy.has(n) && n < MAX_LANES - 1) n++;
+      busy.add(n); live.set(k, n); lane.set(k, n); fresh.push(k);
+      width = Math.max(width, n + 1);
+    }
+    rows.push({ from: live.get(e.a), to: live.get(e.b), all: [...live].map(([k, n]) => ({ k, n, start: fresh.includes(k) || i === 0, end: last.get(k) === i || i === events.length - 1 })) });
+    for (const [k, n] of [...live]) if (n > 1 && last.get(k) === i) {
+      live.delete(k);
+      if (![...live.values()].includes(n)) busy.delete(n);
+    }
+  });
+  return { rows, width };
+}
+
+function rails(row, e) {
+  const x = (n) => n * LANE + 7, y = 20, agent = (k) => esc(k.split(":")[0]);
+  const lines = row.all.filter((l) => !(l.start && l.end)).map((l) => `<line class="${agent(l.k)}" x1="${x(l.n)}" x2="${x(l.n)}" y1="${l.start ? y : 0}" y2="${l.end ? y : "100%"}" stroke="currentColor" stroke-width="2" opacity=".35"/>`).join("");
+  const a = x(row.from), b = x(row.to), d = b > a ? 1 : -1;
+  const tone = e.kind === "verdict" ? e.result : ["failed", "asking"].includes(e.state) ? e.state : agent(e.a);
+  const arrow = e.kind === "quiet" ? "" : `<g class="${esc(tone)}" stroke="currentColor" fill="currentColor"><circle cx="${a}" cy="${y}" r="3.5"/><line x1="${a}" x2="${b - d * 6}" y1="${y}" y2="${y}" stroke-width="2" ${e.state === "running" ? 'stroke-dasharray="3 3"' : ""}/><path d="M${b} ${y} l${-d * 7} -4 v8 z" stroke="none"/></g>`;
+  return `<svg width="${LANE * 2}" aria-hidden="true">${lines}${arrow}</svg>`;
+}
+
+function drawFlow() {
+  const root = flow.members[0], team = flow.members.slice(1), same = {}, number = new Map();
+  for (const m of team) number.set(m.key, (same[m.agent] = (same[m.agent] || 0) + 1));
+  const name = (k) => k === "user" ? "<span>你</span>" : k === root.key ? agentTag(root.agent)
+    : `<span class="${esc(k.split(":")[0])}">${esc(AGENT[k.split(":")[0]] || k)}${same[k.split(":")[0]] > 1 || k.split(":")[0] === root.agent ? ` #${number.get(k)}` : ""}</span>`;
+  const { rows, width } = lanes(flow.events, root.key);
+
+  const row = (e, i) => {
+    const pad = `style="padding-left:${width * LANE + 8}px"`;
+    if (e.kind === "quiet") return `<div class="ev" ${pad}>${rails(rows[i], e)}<details class="say" data-keep="quiet${e.items[0].turn}"><summary style="color:var(--muted)"><span>你和它聊了 ${e.items.length} 轮，没有派单</span></summary><div class="text">${e.items.map((q) => `<div><button class="link" data-key="${esc(root.key)}" data-at="${q.turn}">${esc(q.text || "（无文字）")}</button></div>`).join("")}</div></details></div>`;
+    const label = { ask: "提出任务", send: e.turn ? (e.unsure ? "续接（主控或用户）" : "续接") : "派单" }[e.kind]
+      ?? (e.kind === "verdict" ? `<span class="${esc(e.result)}">验收${esc(e.result)}</span>` : stateTag(e.state));
+    const flat = e.text.replace(/```\w*|[*`]+|^\s*#+ /gm, "").replace(/\s+/g, " ").trim();
+    const words = !flat ? "" : e.text.startsWith("（Codex 内部派单") ? `<div style="color:var(--muted)">正文已被 Codex 加密</div>` : e.text.length < 90 && !e.text.includes("\n") ? `<div class="text">${rich(e.text)}</div>`
+      : `<details class="say" data-keep="${esc(e.kind + e.a + e.b + (e.turn ?? ""))}"><summary><span>${esc(flat.slice(0, 260))}</span></summary><div class="text">${rich(e.text)}</div></details>`;
+    const steps = e.count ? `<button class="steps" data-key="${esc(e.a)}" data-at="${e.turn}">看过程：${e.count} 步${e.failed ? `，${e.failed} 步失败` : ""}${e.took != null ? ` · ${span(e.took)}` : ""}</button>` : "";
+    return `<div class="ev" ${pad}>${rails(rows[i], e)}<div class="evhead"><strong>${name(e.a)} → ${name(e.b)}</strong><span>${label}</span><span class="at">${e.state === "running" ? "" : when(e.t)}</span></div>${words}${steps}</div>`;
+  };
+
+  const n = (f) => flow.events.filter(f).length;
+  const failedSteps = flow.events.reduce((s, e) => s + (e.a !== root.key && e.failed || 0), 0);
+  const facts = [`派出 ${team.length} 个会话`, `续接 ${n((e) => e.kind === "send" && e.turn > 0)} 次`,
+    n((e) => e.state === "failed" && e.a !== root.key) && `<span class="failed">${n((e) => e.state === "failed" && e.a !== root.key)} 次调用失败</span>`,
+    failedSteps && `<span class="failed">执行中 ${failedSteps} 步失败</span>`,
+    `${team.filter((m) => m.verdict).length}/${team.length} 已验收`].filter(Boolean).join(" · ");
+  repaint(`<div class="page">${head(root, "flow")}<p class="sum">${facts}</p>
+    <table class="team">${team.map((m) => `<tr><td>${name(m.key)}</td><td>${linkTo(m)}${m.inferred ? "（推测）" : ""}</td><td>${m.turns} 轮 · ${span(m.active)}</td><td>${m.verdict ? verdictTag(m.verdict) : stateTag(m.state)}</td></tr>`).join("")}</table>
+    ${flow.events.map(row).join("")}</div>`);
+}
+
+async function loadFlow() {
+  const key = selected;
+  const res = await fetch(`/api/flow?key=${encodeURIComponent(key)}&v=${flow?.key === key ? flow.version : ""}`);
+  if (key !== selected || !showsFlow()) return;
+  if (!res.ok) { flow = null; drawDetail(); return; }
+  const data = await res.json();
+  if (!data.unchanged) flow = data;
+  const first = !$("main").querySelector('[data-pane="flow"][aria-pressed="true"]');
+  drawFlow();
+  if (first) $("main").scrollTop = 0;
+}
+
+// ---------- 额度 ----------
+
+function drawQuota() {
+  const now = Date.now() / 1000;
+  const html = ["codex", "claude", ...(quota.antigravity ? ["antigravity"] : [])].map((a) => {
+    const q = quota[a], left = (q?.windows || []).filter((w) => !w.resets || w.resets > now);
+    const words = !q ? (a === "claude" ? "额度还没查" : "正在查额度…") : q.mode === "api" ? "按量计费" : q.mode === "unknown" ? esc(q.note || "查不到额度")
+      : left.map((w) => `<span class="${w.used >= 90 ? "low" : ""}">${esc(w.name)}剩 ${Math.max(0, 100 - w.used)}%</span>`).join(" · ") || "额度已重置，待更新";
+    const button = a === "claude" && q?.mode !== "api" ? `<button data-quota title="Claude Code 没有查询命令，会用 Haiku 发一句很短的请求" ${asking ? "disabled" : ""}>${asking ? "查询中…" : q ? `${when(q.at)} · 重查` : "查一下"}</button>` : "";
+    return `<div><span>${agentTag(a)} ${words}</span>${button}</div>`;
+  }).join("");
+  paint($("quota"), html);
+}
+
+// ---------- 统计 ----------
+
+let stats = null, days = 7, scope = "cast", withCache = false, castLimit = 10;
+const ROLE = { worker: "执行方", boss: "主控", solo: "单独使用" };
+const used = (r) => r.fresh + r.output + (withCache ? r.cached : 0);
+const total = (list) => list.reduce((s, r) => s + used(r), 0);
+const percent = (a, b) => !b ? "—" : a && a / b < .01 ? "<1%" : `${Math.round(a / b * 100)}%`;
+
+function drawChart(rows) {
+  const names = [...new Set(rows.map((r) => r.day))].sort();
+  if (days === 1 || !names.length) return "";
+  const label = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const end = new Date(); end.setHours(12, 0, 0, 0);
+  const start = days ? new Date(end) : new Date(`${names[0]}T12:00:00`);
+  if (days) start.setDate(start.getDate() - days + 1);
+  const monthly = (end - start) / 864e5 > 31, size = monthly ? 7 : 10;
+  const slots = new Map();
+  if (monthly) start.setDate(1);
+  for (const d = start; d <= end; monthly ? d.setMonth(d.getMonth() + 1) : d.setDate(d.getDate() + 1)) slots.set(label(d).slice(0, size), {});
+  for (const r of rows) {
+    const slot = slots.get(r.day.slice(0, size));
+    if (slot) slot[r.agent] = (slot[r.agent] || 0) + used(r);
+  }
+  const agents = Object.keys(AGENT).filter((a) => rows.some((r) => r.agent === a && used(r)));
+  const sum = (slot) => agents.reduce((s, a) => s + (slot[a] || 0), 0);
+  const most = Math.max(...[...slots.values()].map(sum), 1), unit = 10 ** Math.floor(Math.log10(most));
+  const top = [1, 2, 4, 5, 10].find((n) => n * unit >= most) * unit, every = Math.ceil(slots.size / 8);
+  const short = (k) => monthly ? `${+k.slice(5)}月` : `${+k.slice(5, 7)}/${+k.slice(8)}`;
+  const list = [...slots];
+  return `<h3>${monthly ? "每月" : "每日"}用量</h3>
+    ${agents.length > 1 ? `<div class="key">${agents.map((a) => `<span><span class="dot c-${a}"></span>${AGENT[a]}</span>`).join("")}</div>` : `<p class="note">全部来自 ${AGENT[agents[0]] || ""}</p>`}
+    <div class="plot" aria-hidden="true">${[0, .5, 1].map((p) => `<i style="bottom:${p * 100}%"><span>${count(top * p)}</span></i>`).join("")}
+      <div class="cols">${list.map(([k, slot], i) => `<div class="col" data-tip="${esc([`${k}　共 ${count(sum(slot))}`, ...agents.filter((a) => slot[a]).map((a) => `${AGENT[a]}　${count(slot[a])}`)].join("\n"))}">${
+        agents.filter((a) => slot[a]).reverse().map((a) => `<span class="c-${a}" style="height:${slot[a] / top * 100}%"></span>`).join("")}${(list.length - 1 - i) % every ? "" : `<em>${short(k)}</em>`}</div>`).join("")}</div></div>
+    <details data-keep="daily"><summary>用表格看</summary><div class="table"><table class="nums"><tr><th>${monthly ? "月份" : "日期"}</th>${agents.map((a) => `<th class="n">${AGENT[a]}</th>`).join("")}<th class="n">合计</th></tr>
+      ${list.filter(([, s]) => sum(s)).reverse().map(([k, s]) => `<tr><td>${k}</td>${agents.map((a) => `<td class="n">${count(s[a])}</td>`).join("")}<td class="n">${count(sum(s))}</td></tr>`).join("")}</table></div></details>`;
+}
+
+function drawStats() {
+  const seg = (name, now, list) => `<div class="seg">${list.map(([v, words]) => `<button id="${name}-${v}" data-${name}="${v}" aria-pressed="${v === now}">${words}</button>`).join("")}</div>`;
+  const top = `<header class="head"><button id="back">‹ 返回列表</button><h2>Token 统计</h2>
+    <div class="filters">${seg("days", days, [[1, "今天"], [7, "7 天"], [30, "30 天"], [0, "全部"]])}${seg("scope", scope, [["cast", "只看协作"], ["all", "全部会话"]])}${seg("cache", withCache ? "all" : "fresh", [["fresh", "不含缓存"], ["all", "含缓存"]])}</div></header>`;
+  if (stats?.days !== days) return repaint(`<div class="page">${top}<div class="none">${stats?.error ? "这个监控台还是旧版本，重启后才能看统计" : "正在统计…"}</div></div>`);
+  const mine = (r) => scope === "all" || r.role !== "solo";
+  const rows = stats.rows.filter(mine), all = total(rows), sum = (role) => total(rows.filter((r) => r.role === role));
+  if (!rows.length) return repaint(`<div class="page">${top}<div class="none">这段时间没有${scope === "all" ? "用量" : "协作，可以切到“全部会话”"}</div></div>`);
+  const team = sum("worker") + sum("boss");
+  const row = (r, most) => `<tr><td><span class="dot c-${esc(r.agent)}"></span>${esc(r.model)}</td>
+    <td><span class="meter">${used(r) ? `<span style="width:${used(r) / most * 100}%"></span>` : ""}</span></td><td class="n">${count(used(r))}</td>
+    <td>${["通过", "返工", "放弃"].filter((v) => r[v]).map((v) => `<span class="${v}">${v} ${r[v]}</span>`).join(" ") || "—"}</td>
+    <td class="n">${r.failed ? `<span class="failed">${r.failed}</span>` : r.sessions ? 0 : "—"}</td><td class="n">${r.sessions || "—"}</td>
+    <td class="n">${r.sessions ? (r.turns / r.sessions).toFixed(1) : "—"}</td><td class="n">${r.sessions ? span(r.active) : "—"}</td>
+    <td class="n">${count(r.output)}</td><td class="n">${count(r.cached)}</td></tr>`;
+  const models = Object.keys(ROLE).map((role) => {
+    const list = rows.filter((r) => r.role === role), most = Math.max(...list.map(used), 1);
+    return list.length ? `<tr class="sect"><th colspan="10">${ROLE[role]}</th></tr>${list.map((r) => row(r, most)).join("")}` : "";
+  }).join("");
+  const casts = stats.casts.slice(0, castLimit).map((c) => `<tr><td class="name" title="${esc(c.title)}">${linkTo(c)}</td><td>${agentTag(c.agent)} → ${c.count} 个</td><td class="n">${used(c.boss) ? count(used(c.boss)) : "—"}</td><td class="n">${count(used(c.workers))}</td><td class="n">${used(c.boss) ? percent(used(c.workers), used(c.boss) + used(c.workers)) : "—"}</td></tr>`).join("");
+  repaint(`<div class="page">${top}
+    <div class="big"><div><b>${count(sum("worker"))}</b>执行方用量</div><div><b>${count(sum("boss"))}</b>主控用量</div>${scope === "all" ? `<div><b>${count(sum("solo"))}</b>单独使用</div>` : ""}<div><b>${percent(sum("worker"), team)}</b>协作中由执行方承担</div></div>
+    <p class="note">用量 = ${withCache ? "全部输入（含缓存）+ 输出" : "新输入 + 输出，不含缓存"}。主控的用量包含它和你聊天的部分。</p>
+    ${drawChart(stats.daily.filter(mine))}
+    <h3>各模型表现</h3>
+    <div class="table"><table class="nums"><tr><th>模型</th><th colspan="2" class="n">用量</th><th>验收</th><th class="n">失败轮数</th><th class="n">会话</th><th class="n">平均轮数</th><th class="n">执行时长</th><th class="n">其中输出</th><th class="n">缓存</th></tr>${models}</table></div>
+    <p class="note" style="margin-top:8px">中途换过模型的会话，会话数、轮数和时长都算在最后用的模型上。</p>
+    ${casts ? `<h3>每次协作</h3><div class="table"><table class="nums"><tr><th>主会话</th><th>派给</th><th class="n">主控</th><th class="n">执行方</th><th class="n">执行方占比</th></tr>${casts}</table></div>` : ""}
+    ${stats.casts.length > castLimit ? `<button class="more" id="casts">显示全部 ${stats.casts.length} 次</button>` : ""}
+  </div>`);
+}
+
+async function loadStats() {
+  const asked = days;
+  drawStats();
+  const res = await fetch(`/api/stats?days=${asked}&v=${stats?.days === asked ? stats.version : ""}`);
+  if (selected !== "stats" || asked !== days) return;
+  const data = res.ok ? await res.json() : { error: true };
+  if (!data.unchanged) stats = data;
+  drawStats();
+}
+
+// ---------- 清理 ----------
+
+let tidy = null, tidyDays = 30, pageAt = 0, copies = [];
+// 要复制的内容放在数组里，按钮只带序号
+const copyButton = (text, words) => `<button class="act" data-copy="${copies.push(text) - 1}">${words}</button>`;
+const pageHead = (title, filters = "") => `<header class="head"><button id="back">‹ 返回列表</button><h2>${title}</h2>${filters}</header>`;
+const folded = (name, list, words) => list.slice(0, 8).join("") + (list.length > 8 ? `<details data-keep="${name}"><summary>其余 ${list.length - 8} ${words}</summary>${list.slice(8).join("")}</details>` : "");
+const TREE = {
+  clean: (t) => t.unmerged ? `没有未提交的改动。${t.unmerged} 个提交还没合并，会留在分支 ${esc(t.branch)} 上` : "没有未提交的改动，提交都已合并或在远端",
+  dirty: (t) => `<span class="asking">有 ${t.changes} 处改动没提交，先处理再清理</span>`,
+  detached: (t) => `<span class="asking">有 ${t.unmerged} 个提交不属于任何分支，删掉就找不回来，先建个分支保存</span>`,
+  gone: () => "目录已经不在，只剩登记",
+  locked: (t) => `已上锁，没有给清理命令${t.note ? `：${esc(t.note)}` : ""}`,
+  unknown: () => "读不出状态，请先自己看一下",
+};
+
+function drawCleanup() {
+  copies = [];
+  const top = pageHead("清理", `<div class="filters"><div class="seg">${[7, 30, 90].map((d) => `<button id="tidy-${d}" data-tidy="${d}" aria-pressed="${d === tidyDays}">${d} 天没动过</button>`).join("")}</div></div>`);
+  if (tidy?.days !== tidyDays) return repaint(`<div class="page">${top}<div class="none">${tidy?.error ? "这个监控台还是旧版本，重启后才能看" : "正在检查…"}</div></div>`);
+  const tree = (t) => `<div class="item"><div><strong>${esc(t.branch || t.path.split("/").pop())}</strong> <span style="color:var(--muted)">${esc(t.main.split("/").pop())}${t.used ? ` · ${when(t.used)} 用过` : ""}</span>
+      <p>${TREE[t.state](t)}</p><p>${esc(t.path)}</p>
+      ${t.command && t.ignored.length ? `<p>会一起删掉 Git 忽略的 ${t.ignored.length} 项：${esc(t.ignored.slice(0, 4).join("、"))}${t.ignored.length > 4 ? " 等" : ""}</p>` : ""}
+      <pre class="cmd">${esc(t.command || t.check || "—")}</pre></div>${t.command ? copyButton(t.command, "复制清理命令") : t.check ? copyButton(t.check, "复制查看命令") : ""}</div>`;
+  const by = (way) => tidy.sessions.filter((s) => s.way === way);
+  const row = (s) => `<div class="item"><div>${linkTo(s)}<p>${esc(s.cwd || "没有目录")} · ${when(s.updated)}</p></div>${s.command ? copyButton(s.command, "复制命令") : ""}</div>`;
+  const request = (list) => `请把下面这些会话归档（只归档，不要删除）：\n${list.map((s) => `- ${s.title}（${s.app}）`).join("\n")}`;
+  const group = (way, name, note, button) => {
+    const list = by(way);
+    return !list.length ? "" : `<div class="group"><span>${name}　${list.length} 个</span>${button ? button(list) : ""}</div><p class="note">${note}</p>${folded(way, list.map(row), "个")}`;
+  };
+  repaint(`<div class="page">${top}
+    <p class="sum">这里只列出来并给命令，不会替你删除或归档。</p>
+    <h3>附加的 Git 工作树　${tidy.worktrees.length} 个</h3><p class="note">只检查各会话用过的仓库，全部列出，不受上面的天数影响。</p>
+    ${tidy.worktrees.map(tree).join("") || `<p class="note">没有遗留的工作树。</p>`}
+    <h3>没归档的旧会话　${tidy.sessions.length} 个</h3>
+    ${group("codex", "Codex", "到终端运行。归档后可以用 codex unarchive 恢复。", (list) => copyButton(list.map((s) => s.command).join("\n"), `复制全部 ${list.length} 条命令`))}
+    ${group("desktop", "Claude 桌面应用", "没有归档命令。可以在应用里右键归档，或把这段话发给应用里的任意一个 Claude 会话。归档会一起清理该会话自己的工作树。", (list) => copyButton(request(list), "复制这段话"))}
+    ${group("none", "其他", "命令行会话，以及桌面应用里回退前留下的旧副本。它们没有归档功能，只列出来。")}
+    ${tidy.sessions.length ? "" : `<p class="note">没有超过 ${tidyDays} 天没动过的会话。</p>`}
+  </div>`);
+}
+
+// 要跑 Git 的页面不跟着 3 秒刷新，隔一分钟才重查
+const fresh = (data) => data && Date.now() - pageAt < 60000;
+
+async function loadCleanup(force) {
+  const asked = tidyDays;
+  drawCleanup();
+  if (loading || (!force && tidy?.days === asked && fresh(tidy))) return;
+  pageAt = Date.now();
+  const res = await fetch(`/api/cleanup?days=${asked}`);
+  if (selected !== "cleanup" || asked !== tidyDays) return;
+  tidy = res.ok ? await res.json() : { error: true };
+  drawCleanup();
+}
+
+// ---------- Skills ----------
+
+let shelf = null, shelfBusy = "";
+const stamp = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const clock = (ts) => { const d = new Date(ts * 1000); return `${stamp(ts)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const usedBy = (u) => Object.entries(u).map(([a, x]) => `${agentTag(a)} ${x.count} 次（最近 ${when(x.last)}）`).join("、") || "还没用过";
+
+function drawSkills() {
+  copies = [];
+  const top = pageHead("Skills", `<div class="facts"><button class="link" id="check-skills" ${shelfBusy ? "disabled" : ""}>${shelfBusy === "check" ? "正在查上游…" : "检查更新"}</button></div>`);
+  if (!shelf?.tracked) return repaint(`<div class="page">${top}<div class="none">${shelf ? "这个监控台还是旧版本，重启后才能看" : "正在读取…"}</div></div>`);
+  const place = (s, p) => {
+    const now = s.versions.find((v) => v.id === p.version), name = now ? `<span title="${esc(now.note)}">${stamp(now.time)} 版（${esc(now.id.slice(0, 7))}）</span>` : "";
+    const state = {
+      none: `<span style="color:var(--muted)">没有安装</span>`,
+      broken: `<span class="failed">缺少 SKILL.md</span>`,
+      unchecked: "已安装，点“检查更新”才能比对版本",
+      latest: `${name} <span class="ok">已是最新</span>`,
+      behind: `${name} <span class="asking">落后 ${p.behind} 个版本</span>`,
+      modified: `<span class="asking">和上游都不一样</span>，最接近 ${name}，差 ${p.changed} 个文件`,
+    }[p.status];
+    const options = [
+      s.versions.length && `<optgroup label="上游版本">${s.versions.map((v, i) => `<option value="${esc(v.id)}">${stamp(v.time)}${i ? "" : "（最新）"} ${esc(v.id.slice(0, 7))} ${esc(v.note)}</option>`).join("")}</optgroup>`,
+      p.backups.length && `<optgroup label="本机备份">${p.backups.map((b) => `<option value="${esc(b.id)}">${clock(b.time)} 的备份${b.link ? "（软链）" : ""}</option>`).join("")}</optgroup>`,
+    ].filter(Boolean).join("");
+    const act = (kind, words) => `<button data-skill="${esc(s.name)}" data-place="${p.place}" data-do="${kind}" ${shelfBusy ? "disabled" : ""}>${words}</button>`;
+    return `<div class="place"><strong>${p.label}</strong><div>${state}<p>${esc(p.path)}</p>${p.link ? `<p>软链到 ${esc(p.link)}，那边一改这里就跟着变</p>` : ""}</div>
+      <div class="pick">${options ? `<select aria-label="${p.label} 的 ${esc(s.name)} 版本">${options}</select>${act("use", p.status === "none" ? "安装" : "切换")}` : ""}${p.status === "none" ? "" : act("remove", "停用")}</div></div>`;
+  };
+  const both = shelf.tracked[0].places.filter((p, i) => shelf.tracked.every((s) => s.places[i].status !== "none")).map((p) => p.label);
+  const card = (s) => {
+    const error = shelf.errors[s.name] || s.error;
+    return `<h3>${esc(s.name)}　<span style="font-weight:400;color:var(--muted)">${esc(s.label)}</span></h3>
+      <p class="note"><a class="link" href="${esc(s.page)}" target="_blank" rel="noopener noreferrer">项目主页</a> · 用过：${usedBy(s.used)} · ${s.local ? `版本取自本地仓库 ${esc(s.local)}` : s.checked ? `上游查于 ${when(s.checked)}` : "还没查过上游"}</p>
+      ${error ? `<p class="failed" style="font-size:13px">没有成功：${esc(error)}</p>` : ""}${s.places.map((p) => place(s, p)).join("")}`;
+  };
+  repaint(`<div class="page">${top}
+    <p class="sum">切换或停用前会先把现有的移到备份，随时能从版本列表里换回来。已经打开的会话要重开才会用上新版本。</p>
+    ${both.length ? `<p class="asking">${both.join("、")} 里两个派单 Skill 都装着，触发条件相近，建议只留一个。</p>` : ""}
+    ${shelf.tracked.map(card).join("")}
+    <h3>其他已安装的 Skills　${shelf.others.length} 个</h3><p class="note">不知道它们的上游，只显示位置和用量。</p>
+    ${shelf.others.map((o) => `<div class="item"><div><strong>${esc(o.name)}</strong> <span style="color:var(--muted)">${o.places.map(esc).join("、")}</span><p>${esc(o.about)}</p></div><span>${usedBy(o.used)}</span></div>`).join("")}
+    <p class="note" style="margin-top:16px">使用次数从现有会话日志里数出来，一轮只算一次。Codex 没有专门的记录，读过 SKILL.md 就算用过，开发时查看文件也会算进去。</p>
+  </div>`);
+}
+
+async function loadSkills(force) {
+  drawSkills();
+  if (loading || shelfBusy || (!force && fresh(shelf))) return;
+  pageAt = Date.now();
+  const res = await fetch("/api/skills");
+  if (selected !== "skills" || shelfBusy) return;
+  shelf = res.ok ? await res.json() : {};
+  drawSkills();
+}
+
+async function changeSkills(query) {
+  shelfBusy = query.do;
+  drawSkills();
+  try {
+    const res = await fetch(`/api/skills?${new URLSearchParams(query)}`, { method: "POST", headers: { "X-Agent-Cast": "1" } });
+    if (res.ok) shelf = await res.json();
+  } catch { offline(); }
+  shelfBusy = "";
+  pageAt = Date.now();
+  if (selected === "skills") drawSkills();
+}
+
+const PAGES = { stats: loadStats, cleanup: loadCleanup, skills: loadSkills };
+
+const linkTo = (s) => `<button class="link" data-key="${esc(s.key)}">${esc(s.title)}</button>`;
+
+function step(x) {
+  if (x.kind === "say") return `<div class="step text">${rich(x.text)}</div>`;
+  return `<div class="step ${x.failed ? "bad" : ""}">${esc(x.name)}${x.failed ? ' · <span class="failed">失败</span>' : ""}<pre>${esc(x.text)}</pre>${x.out ? `<details><summary>输出</summary><pre>${esc(x.out)}</pre></details>` : ""}</div>`;
+}
+
+function turn(t, i, d) {
+  const last = i === d.hidden + d.items.length - 1;
+  const by = t.from ? `主控 · ${agentTag(t.from.split(":")[0])}` : d.kind === "cli" && d.parent ? "续接（主控或用户）" : "用户";
+  const state = last ? d.state : t.state === "open" ? "stale" : t.state;
+  const cut = t.count - t.steps.length;
+  const took = t.end && t.start ? ` · ${span(t.end - t.start)}` : "";
+  return `<section class="turn" data-turn="${i}">
+    ${t.prompt ? `<div class="ask"><div class="who"><strong>${by}</strong><span>${when(t.start)}</span></div><div class="text ${t.prompt.length > 1500 ? "long" : ""}">${rich(t.prompt)}</div></div>` : ""}
+    ${t.count ? `<details data-keep="steps${i}"><summary>过程 ${t.count} 步${t.failed ? `，<span class="failed">${t.failed} 步失败</span>` : ""}${took}</summary>${cut > 0 ? `<div class="step">更早的 ${cut} 步未显示</div>` : ""}${t.steps.map(step).join("")}</details>` : ""}
+    <div class="reply"><div class="who"><strong>${agentTag(d.agent)}</strong>${stateTag(state)}</div>
+      <div class="text">${t.reply ? rich(t.reply) : `<div class="p" style="color:var(--muted)">${state === "running" ? esc(d.last || "正在处理…") : "没有答复"}</div>`}</div></div>
+  </section>`;
+}
+
+function drawDetail(jump) {
+  const main = $("main");
+  if (!detail) {
+    paint(main, `<div class="none">${selected ? (loading ? "正在读取…" : "找不到这个会话，可能已被删除") : "选择一个会话查看对话"}</div>`);
+    return;
+  }
+  const d = detail, parent = byKey.get(d.parent), list = kids.get(d.key) || [];
+  const source = parent ? `<p>${d.inferred ? "推测由" : "由"} ${agentTag(parent.agent)} 派出：${linkTo(parent)}</p>`
+    : d.parent ? `<p>来源写的是 ${esc(d.parent.replace(":", "/"))}，本机找不到这个主控会话</p>` : "";
+  repaint(`<div class="page">${head(d, list.length ? "chat" : "")}
+    <div class="info">${source}
+      ${list.length ? `<p>派出 ${list.length} 个会话：${list.map(linkTo).join("、")}</p>` : ""}
+      ${d.cwd ? `<p>目录：${esc(d.cwd)}</p>` : ""}
+      <details data-keep="usage"><summary>用量与会话 ID</summary><p>输入 ${count(d.tokens.input)}（其中缓存 ${count(d.tokens.cached)}），输出 ${count(d.tokens.output)}</p><p>${esc(d.id)}</p></details>
+      ${d.resume ? `<button class="copy" id="copy">复制继续命令</button>` : ""}
+    </div>
+    ${d.hidden ? `<button class="more" id="older">显示更早的 ${d.hidden} 轮</button>` : ""}
+    ${d.items.map((t, i) => turn(t, i + d.hidden, d)).join("")}
+  </div>`);
+  const target = /^\d+$/.test(part) && main.querySelector(`[data-turn="${part}"]`);
+  if (jump && target) { // 从沟通图点进来：直接看那一轮的过程
+    const steps = target.querySelector("details[data-keep]");
+    if (steps) steps.open = true;
+    target.scrollIntoView({ block: "start" });
+  } else if (jump) {
+    // 多轮会话直接看最新一轮，单轮从头看
+    const turns = main.querySelectorAll(".turn");
+    main.scrollTop = 0;
+    if (turns.length > 1) turns[turns.length - 1].scrollIntoView({ block: "start" });
+  }
+}
+
+async function loadDetail(jump = false) {
+  const key = selected;
+  if (!key || !version) return; // 会话列表还没到，等 refresh 再来
+  if (PAGES[key]) return PAGES[key](jump);
+  if (showsFlow()) return loadFlow();
+  const known = !jump && detail?.key === key ? detail.version : "";
+  const res = await fetch(`/api/session?key=${encodeURIComponent(key)}&v=${known}${showAll ? "&all=1" : ""}`);
+  if (key !== selected) return;
+  if (res.status === 404) { detail = null; drawDetail(); return; }
+  const data = await res.json();
+  if (data.unchanged || showsFlow()) return;
+  const first = detail?.key !== key;
+  detail = data;
+  drawDetail(jump || first);
+}
+
+// 派过单的会话默认看沟通图
+const showsFlow = () => !part && (kids.get(selected) || []).length > 0;
+
+function select(key, at = "") {
+  const hash = encodeURIComponent(key) + (at === "" ? "" : `~${at}`);
+  if (location.hash.slice(1) !== hash) location.hash = hash;
+  else route();
+}
+function route() {
+  let key = "";
+  const [name, rest = ""] = location.hash.slice(1).split("~");
+  try { key = decodeURIComponent(name); } catch { /* 地址写坏了就回到列表 */ }
+  if (part !== rest) detail = null;
+  if (/^\d+$/.test(rest)) showAll = true; // 要跳到的那一轮可能不在最近 20 轮里
+  part = rest;
+  document.body.classList.toggle("reading", !!key);
+  if (key !== selected || !key) {
+    selected = key; detail = null; flow = null; showAll = /^\d+$/.test(rest);
+    $("main").scrollTop = 0;
+    if (!key) drawDetail();
+  }
+  for (const name in PAGES) $(`nav-${name}`).setAttribute("aria-current", key === name);
+  drawTree();
+  loadDetail(true).catch(offline);
+}
+const offline = () => { $("status").textContent = "连接断开，正在重试"; };
+
+// ---------- 刷新 ----------
+
+let busy = false;
+async function refresh() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const data = await (await fetch(`/api/sessions?v=${version}`)).json();
+    quota = await (await fetch("/api/quota")).json();
+    drawQuota();
+    const changed = !data.unchanged;
+    if (changed) {
+      ({ sessions, version, loading, unreadable } = data);
+      index();
+      if (!viewChosen && !loading && !roots("cast").length) view = roots("cli").length ? "cli" : "all";
+    }
+    drawTree();
+    // 宽屏默认打开最近的一个，窄屏先停在列表
+    if (!selected && wide.matches && !loading && !query) {
+      const first = roots(view).sort((a, b) => b.live - a.live || b.latest - a.latest)[0];
+      if (first) { history.replaceState(null, "", `#${encodeURIComponent(first.key)}`); route(); }
+    } else if (selected) await loadDetail();
+  } catch { offline(); }
+  busy = false;
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.fold) { folds.set(b.dataset.fold, b.dataset.open !== "true"); drawTree(); }
+  else if (b.dataset.key) select(b.dataset.key, b.dataset.at);
+  else if (b.dataset.pane) select(selected, b.dataset.pane === "chat" ? "chat" : "");
+  else if ("quota" in b.dataset) {
+    asking = true; drawQuota();
+    try { quota.claude = await (await fetch("/api/quota?agent=claude", { method: "POST", headers: { "X-Agent-Cast": "1" } })).json(); }
+    catch { offline(); }
+    asking = false; drawQuota();
+  }
+  else if (b.dataset.view) { view = b.dataset.view; viewChosen = true; shownLimit = 100; $("tree").scrollTop = 0; drawTree(); }
+  else if (b.dataset.days || b.dataset.scope) {
+    if (b.dataset.days) days = +b.dataset.days; else scope = b.dataset.scope;
+    loadStats().catch(offline);
+  }
+  else if (b.dataset.cache) { withCache = b.dataset.cache === "all"; drawStats(); }
+  else if (b.id === "check-skills") changeSkills({ do: "check" });
+  else if (b.dataset.do) { // 会改动安装目录，点两下才执行
+    if (!b.classList.contains("sure")) {
+      const words = b.textContent;
+      b.classList.add("sure"); b.textContent = `确认${words}？`;
+      setTimeout(() => { b.classList.remove("sure"); b.textContent = words; }, 4000);
+    } else changeSkills({ do: b.dataset.do, skill: b.dataset.skill, place: b.dataset.place, version: b.parentElement.querySelector("select")?.value || "" });
+  }
+  else if (b.dataset.tidy) { tidyDays = +b.dataset.tidy; loadCleanup(true).catch(offline); }
+  else if (b.dataset.copy) {
+    const text = copies[b.dataset.copy], words = b.textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = "已复制"; setTimeout(() => { b.textContent = words; }, 1500); }
+    catch { b.outerHTML = `<pre>${esc(text)}</pre>`; }
+  }
+  else if (b.id === "casts") { castLimit = Infinity; drawStats(); }
+  else if ("more" in b.dataset) { shownLimit += 100; drawTree(); }
+  else if (b.id === "back") location.hash = "";
+  else if (b.id === "older") { showAll = true; if (detail) detail.version = ""; loadDetail().catch(offline); }
+  else if (b.id === "copy") {
+    try { await navigator.clipboard.writeText(detail.resume); b.textContent = "已复制，粘贴到终端运行"; }
+    catch { b.outerHTML = `<pre>${esc(detail.resume)}</pre>`; }
+  }
+});
+$("search").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); shownLimit = 100; drawTree(); });
+document.addEventListener("pointerover", (e) => {
+  const col = e.target.closest?.("[data-tip]"), tip = $("tip");
+  tip.hidden = !col;
+  if (!col) return;
+  tip.textContent = col.dataset.tip;
+  const box = col.getBoundingClientRect(), left = box.left + box.width / 2 - tip.offsetWidth / 2;
+  tip.style.left = `${Math.max(8, Math.min(left, innerWidth - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${Math.max(8, box.top - tip.offsetHeight - 6)}px`;
+});
+$("main").addEventListener("scroll", () => { $("tip").hidden = true; });
+addEventListener("hashchange", route);
+document.addEventListener("visibilitychange", refresh);
+
+route();
+refresh();
+setInterval(refresh, 3000);
+setTimeout(refresh, 900);
+</script>
+</body>
+</html>

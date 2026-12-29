@@ -1,0 +1,53 @@
+# 命令速查
+
+任务写进临时文件，从标准输入传入，避免转义问题。耗时任务放到后台运行。
+你自己在沙箱里时，下面的命令要申请到沙箱外执行，否则会被拦住，或者对方的会话记录存不下来。
+
+## 你的会话 ID
+
+- Claude Code：`$CLAUDE_CODE_SESSION_ID`
+- Codex：`$CODEX_THREAD_ID`
+- Antigravity：`$ANTIGRAVITY_CONVERSATION_ID`
+
+来源行里要写展开后的实际值，不要写变量名。
+
+## Codex
+
+```bash
+codex exec --json -C <目录> -s workspace-write -o <回复文件> - < <任务文件>
+codex exec resume <会话 ID> --json -c 'sandbox_mode="workspace-write"' -o <回复文件> - < <任务文件>
+```
+
+- 会话 ID 在输出里 `thread.started` 那行的 `thread_id`。
+- 只读任务把 `workspace-write` 换成 `read-only`。
+- 续接会沿用原目录，但不沿用写权限，所以每次都要带 `sandbox_mode`。
+- 报“模型不支持”，多半是 PATH 里的版本太旧。macOS 可改用 ChatGPT 应用自带的：
+  `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`
+
+## Claude Code
+
+```bash
+BOX='{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true}}'
+claude -p --output-format json --permission-mode acceptEdits --settings "$BOX" < <任务文件>
+claude -p --output-format json --permission-mode acceptEdits --settings "$BOX" --resume <会话 ID> < <任务文件>
+```
+
+- `--settings` 让对方能在沙箱里运行命令自测；不带的话只能改文件，验证命令会被拒绝。
+- 在目标目录里运行；只读任务把 `acceptEdits` 换成 `plan`，并去掉 `--settings`。
+- 要指定模型时写完整 ID：`plan` 模式下用 `haiku` 这类简称，实际可能跑成别的模型。
+- 返回 JSON 的 `session_id` 是会话 ID，`result` 是回复。
+- 报 `Not logged in`，请用户自己运行 `claude auth login`。桌面应用的登录不会带给命令行。
+
+## Antigravity
+
+```bash
+agy -p "$(cat <任务文件>)" --output-format json --mode accept-edits --sandbox
+agy -p "$(cat <任务文件>)" --output-format json --mode accept-edits --sandbox --conversation <会话 ID>
+```
+
+- 在目标目录里运行；只读任务把 `accept-edits` 换成 `plan`，并可去掉 `--sandbox`（需要读额外目录时加 `--add-dir <目录>`）。
+- 返回 JSON 的 `conversation_id` 是会话 ID，`response` 是回复，`status` 为 `SUCCESS` 表示成功；可用 `--print-timeout 15m` 设超时。
+- `accept-edits` 允许改工作区文件，但非交互模式下需要审批的命令会被软拒绝；需在 `~/.gemini/antigravity-cli/settings.json` 里预设 `permissions.allow`，或改用 `--mode auto --sandbox`（仅完全受信任环境才用 `--dangerously-skip-permissions`）。
+- 指定模型先用 `agy models` 查 slug，再加 `--model <slug>`（可选 `--effort <level>`）。
+- 报 `authentication required`，请用户先交互式运行一次 `agy` 完成登录。
+- 如果本机只装了桌面端没有 `agy` 命令，在 Antigravity 终端内可通过 `ANTIGRAVITY_LS_ADDRESS` 与 `ANTIGRAVITY_CSRF_TOKEN` 调用本地 `ConversationService`（`CreateConversation` / `GetConversation`）。
