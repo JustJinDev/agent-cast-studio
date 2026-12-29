@@ -1,6 +1,19 @@
 # Agent Cast Studio
 
+简体中文 · [English](README.en.md) · [下载 Skill](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)
+
 让 Claude Code 写代码，让 Codex 独立审查，再把意见带回原会话修改。你可以在本地监控台看到谁在执行、谁在等回复、哪些改动已经验收。
+
+[![监控台沟通图，Claude Code 派给 Codex 审查包邮条件，续接测试并验收](docs/assets/dashboard.png)](docs/assets/collaboration.gif)
+
+<details>
+<summary>播放 30 秒演示 · 满 100 元包邮，正好 100 元为什么还收运费？</summary>
+
+![Claude Code 发起审查，Codex 找到边界错误，续接补充三个用例，Claude Code 验收](docs/assets/collaboration.gif)
+
+监控台使用示例日志回放协作过程。点击「看过程」可以查看 Codex 检查了哪个文件。
+
+</details>
 
 ## 一句话安装
 
@@ -21,7 +34,7 @@
 npx skills add https://github.com/JustJinDev/agent-cast-studio --skill agent-cast-studio -g
 ```
 
-如果工具无法直接从 GitHub 安装，下载仓库 ZIP 并解压，将 `skills/agent-cast-studio` 整个文件夹复制到当前工具的用户级 Skills 目录。确认目录结构为 `agent-cast-studio/SKILL.md`，避免多套一层。
+也可以[下载发布包](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)，解压后把 `agent-cast-studio` 整个文件夹复制到当前工具的用户级 Skills 目录。确认目录结构为 `agent-cast-studio/SKILL.md`，避免多套一层。
 
 早期用户请先备份并停用旧版 `agent-cast-pro`，以免两个 Skill 同时触发。卡兹克的 `agent-cast` 是独立项目。
 
@@ -29,16 +42,16 @@ npx skills add https://github.com/JustJinDev/agent-cast-studio --skill agent-cas
 
 ## 第一次协作
 
-在有未提交改动的项目里，试着对 Claude Code 说：
+在有未提交改动的项目里，对 Claude Code 说：
 
 ```text
-用 agent-cast-studio 打开监控台，把地址给我。请 Codex 只读审查当前改动，找出最可能导致回归的问题，给出文件位置和复现步骤。你负责核实并给出验收结论。双方都不要改文件。
+请让 Codex 只读审查当前改动，找出最可能导致回归的问题，给出文件位置和复现步骤。你负责核实并验收。双方都不要改文件。
 ```
 
 接下来可以直接追问：
 
 ```text
-继续刚才的 Codex 会话，让它检查现有测试能不能覆盖这个问题。如果不能，给出最小测试用例。只讨论，不改文件。你核实后再验收。
+继续刚才的 Codex 会话，让它给出三个边界测试用例，包括预期结果。你核对后验收，不改文件。
 ```
 
 在 Codex 里也可以把执行方换成 Claude Code。协作沿用各工具自己的会话、权限和计费方式。**派给 Claude Code 前的额度检查**和监控台里的 Claude「重查」都可能发出一次真实的 Haiku 请求，消耗额度。Antigravity 的实际派单流程仍待端到端验证。

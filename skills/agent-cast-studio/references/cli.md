@@ -1,6 +1,7 @@
 # 命令速查
 
-任务写进临时文件，从标准输入传入，避免转义问题。耗时任务放到后台运行。
+长任务写进临时文件，从标准输入传入，避免转义问题。耗时任务放到后台运行。
+只读环境不允许重定向时，把短任务正文作为一个安全引用的参数传入，直接读标准输出。逐条运行额度检查、派单和验证命令，避免组合命令被整体拒绝。不要把未经转义的用户输入拼接到 shell 命令中。
 你自己在沙箱里时，下面的命令要申请到沙箱外执行，否则会被拦住，或者对方的会话记录存不下来。
 
 ## 你的会话 ID
@@ -20,6 +21,7 @@ codex exec resume <会话 ID> --json -c 'sandbox_mode="workspace-write"' -o <回
 
 - 会话 ID 在输出里 `thread.started` 那行的 `thread_id`。
 - 只读任务把 `workspace-write` 换成 `read-only`。
+- 短任务可以用 `codex exec --json -C <目录> -s read-only "<任务正文>"`，续接用 `codex exec resume <会话 ID> --json -c 'sandbox_mode="read-only"' "<任务正文>"`。正文仍带来源行和标题，按单个参数传递，回复从 JSON 事件里读取。
 - 续接会沿用原目录，但不沿用写权限，所以每次都要带 `sandbox_mode`。
 - 报“模型不支持”，多半是 PATH 里的版本太旧。macOS 可改用 ChatGPT 应用自带的：
   `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`
