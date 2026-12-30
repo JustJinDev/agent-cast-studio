@@ -118,8 +118,8 @@
   .通过 { color: var(--run); } .返工 { color: var(--ask); } .放弃 { color: var(--bad); }
 
   /* 右栏：对话 */
-  #main { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; }
-  #tree, #main, pre { scrollbar-width: thin; scrollbar-color: var(--strong-line) transparent; }
+  #main { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; scrollbar-gutter: stable; }
+  #tree, #main, .info, pre { scrollbar-width: thin; scrollbar-color: var(--strong-line) transparent; }
   .page { --gutter: clamp(24px, 4vw, 48px); --content-width: 1080px; padding: 0 var(--gutter) 64px; }
   .detail-page { --content-width: 1240px; }
   .head { position: sticky; top: 0; z-index: 1; margin: 0 calc(-1 * var(--gutter)); padding: 20px var(--gutter) 15px; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -146,9 +146,10 @@
   .info details { margin: 0; min-width: 0; }
   .info summary { padding: 4px 0; font-size: 12px; }
   .info p { margin: 5px 0 0; overflow-wrap: anywhere; }
-  @container (min-width: 1100px) {
-    .workspace { grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; }
-    .info { grid-column: 2; grid-row: 1; padding: 15px; }
+  @container (min-width: 940px) {
+    .workspace { grid-template-columns: minmax(0, 1fr) clamp(240px, 25cqi, 280px); gap: 28px; }
+    /* 对话默认滚到最新一轮，会话信息要一直留在标题栏下面 */
+    .info { grid-column: 2; grid-row: 1; padding: 15px; position: sticky; top: calc(var(--head, 138px) + 22px); max-height: calc(100dvh - var(--head, 138px) - 44px); overflow-y: auto; }
     .info dl { grid-template-columns: minmax(0, 1fr); gap: 11px; }
     .info-actions { display: grid; }
     .conversation { grid-column: 1; grid-row: 1; }
@@ -159,7 +160,7 @@
   .copy:hover { background: var(--hover); }
   .more { display: block; margin: 18px auto 0; color: var(--accent); }
   .conversation .more { margin: 0 0 12px; }
-  .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 0 16px; scroll-margin-top: 154px; }
+  .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 0 16px; scroll-margin-top: calc(var(--head, 138px) + 16px); }
   .turn + .turn { padding-top: 16px; border-top: 1px solid var(--line); }
   .who { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 7px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .who strong { color: var(--soft); font-weight: 650; }
@@ -451,18 +452,27 @@ const pageLayout = (header, body, detail = false) => `<div class="page${detail ?
 const pageHeader = (content) => `<header class="head"><div class="head-inner"><button id="back">‹ 返回列表</button>${content}</div></header>`;
 const pageHead = (title, filters = "") => pageHeader(`<h2>${title}</h2>${filters}`);
 const head = (d, tab) => pageHeader(`
-  <div class="eyebrow">${tab === "flow" ? "协作会话" : "会话详情"}</div><h2>${esc(d.title)}</h2>
+  <div class="eyebrow">${tab ? "协作会话" : "会话详情"}</div><h2>${esc(d.title)}</h2>
   <div class="facts">${agentTag(d.agent, "head-agent")}${d.model ? `<span>${esc(d.model)}</span>` : ""}${stateTag(d.state, true)}${d.verdict ? verdictTag(d.verdict, true) : ""}<span>执行 ${span(d.active)}</span><span>${d.turns} 轮</span></div>
   ${tab ? `<div class="tabs"><button data-pane="flow" aria-pressed="${tab === "flow"}">沟通图</button><button data-pane="chat" aria-pressed="${tab === "chat"}">你和它的完整对话</button></div>` : ""}`);
+
+// 标题栏高度随标题行数和标签变化，下面的吸顶和跳转都以它为准
+function fitHead() {
+  const bar = $("main").querySelector(".head");
+  if (bar) $("main").style.setProperty("--head", `${bar.offsetHeight}px`);
+}
 
 // 重画右栏，保留用户展开过的内容
 function repaint(html) {
   const main = $("main");
   const opened = new Set([...main.querySelectorAll("details[open][data-keep]")].map((e) => e.dataset.keep));
   if (main.painted === html) return;
-  const top = main.scrollTop;
+  const top = main.scrollTop, info = main.querySelector(".info"), infoTop = info?.scrollTop;
   paint(main, html);
+  fitHead();
   for (const e of main.querySelectorAll("details[data-keep]")) e.open = opened.has(e.dataset.keep);
+  const next = main.querySelector(".info");
+  if (info && next?.dataset.session === info.dataset.session) next.scrollTop = infoTop;
   main.scrollTop = top;
 }
 
@@ -530,7 +540,7 @@ function drawFlow() {
     `${team.filter((m) => m.verdict).length}/${team.length} 已验收`].filter(Boolean).join(" · ");
   repaint(pageLayout(head(root, "flow"), `<p class="sum">${facts}</p>
     <table class="team">${team.map((m) => `<tr><td>${name(m.key)}</td><td>${linkTo(m)}${m.inferred ? "（推测）" : ""}</td><td>${m.turns} 轮 · ${span(m.active)}</td><td>${m.verdict ? verdictTag(m.verdict) : stateTag(m.state)}</td></tr>`).join("")}</table>
-    ${flow.events.map(row).join("")}`));
+    ${flow.events.map(row).join("")}`, true));
 }
 
 async function loadFlow() {
@@ -810,7 +820,7 @@ function drawDetail(jump) {
     + (d.cwd ? property("工作目录", `<span class="path">${esc(d.cwd)}</span>`) : "");
   repaint(pageLayout(head(d, list.length ? "chat" : ""), `
     <div class="workspace">
-      <aside class="info" aria-labelledby="info-title">
+      <aside class="info" data-session="${esc(d.key)}" aria-labelledby="info-title">
         <h3 id="info-title" class="section-title">会话信息</h3>
         <dl>${properties}</dl>
         <div class="info-actions">
@@ -958,6 +968,7 @@ document.addEventListener("pointerover", (e) => {
   tip.style.left = `${Math.max(8, Math.min(left, innerWidth - tip.offsetWidth - 8))}px`;
   tip.style.top = `${Math.max(8, box.top - tip.offsetHeight - 6)}px`;
 });
+addEventListener("resize", fitHead);
 $("main").addEventListener("scroll", () => { $("tip").hidden = true; });
 addEventListener("hashchange", route);
 document.addEventListener("visibilitychange", refresh);
