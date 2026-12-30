@@ -1,13 +1,19 @@
 # Agent Cast Studio
 
-[简体中文](README.md) · English · [Download the Skill](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)
+**Keep your favorite AI. Let it lead the others.**
 
-Ask Claude Code to write a change, have Codex review it, then take the feedback back to the original session. A local dashboard shows who is working, who has replied, and which results the lead agent has verified.
+[简体中文](README.md) · English · [Install with one prompt](#install-with-one-prompt) · [Download the Skill](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)
+
+Agent Cast Studio is a Skill for **Claude Code, Codex, and Antigravity**. Keep your current client, conversations, and development environment.
+
+Ask Codex to bring in Claude Code to design a solution, or ask Claude Code to delegate implementation to Codex. **The agent you start with takes the lead.** It breaks down the work, coordinates the other agents, verifies their results, and delivers the outcome in your original conversation.
+
+Open the local dashboard whenever you want to see who’s working on what, how far they’ve got, and which results the lead has verified. Work continues with the dashboard closed.
 
 [![Claude Code and Codex review a shipping rule in the local dashboard](docs/assets/dashboard.png)](docs/assets/collaboration.gif)
 
 <details>
-<summary>Watch the 30-second demo · Why does a $100 order still incur shipping?</summary>
+<summary>Watch the 30-second demo · Delegate a task, resume the session, and verify the result</summary>
 
 ![The lead requests a review, resumes the same session for test cases, and verifies the result](docs/assets/collaboration.gif)
 
@@ -40,21 +46,27 @@ If you used the early `agent-cast-pro` build, back it up and disable it to avoid
 
 </details>
 
-## Try a review
+## Your first collaboration
 
-In a project with uncommitted changes, ask Claude Code:
+Once you and Claude Code have agreed on a plan, try this:
 
 ```text
-Ask Codex for a read-only review of my changes. Identify the most likely regression, cite the file and show how to reproduce it. Verify the finding yourself and give me a verdict. Neither of you should edit files.
+Break our plan into tasks and delegate implementation to Codex. After each step, inspect the changes and run the tests. If anything needs fixing, follow up in the same Codex session. When you're done, tell me what changed, what you verified, and which decisions still need my input.
+```
+
+Codex can lead, too. To try a read-only task first, open a project with uncommitted changes and ask Codex:
+
+```text
+Ask Claude Code for a read-only review of my changes. Identify the most likely regression, cite the file and show how to reproduce it. Verify the finding yourself and give me a verdict. Neither of you should edit files.
 ```
 
 Then follow up in the same conversation:
 
 ```text
-Resume the same Codex session. Ask for three boundary tests and their expected results. Verify the answer without editing files.
+Resume the same Claude Code session. Ask for three boundary tests and their expected results. Verify the answer without editing files.
 ```
 
-You can also start from Codex and ask Claude Code to review. Each CLI uses its own permissions, account and billing. A Claude Code quota check before dispatch or a manual refresh in the dashboard may send a real Haiku request and consume quota. Antigravity dispatch still needs end-to-end validation.
+Each CLI uses its own permissions, account and billing. A Claude Code quota check before dispatch or a manual refresh in the dashboard may send a real Haiku request and consume quota. Antigravity dispatch still needs end-to-end validation.
 
 ## Local dashboard
 

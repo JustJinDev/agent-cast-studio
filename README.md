@@ -1,13 +1,19 @@
 # Agent Cast Studio
 
-简体中文 · [English](README.en.md) · [下载 Skill](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)
+**继续使用你喜欢的 AI 编程工具，让它指挥其他 AI 一起工作。**
 
-让 Claude Code 写代码，让 Codex 独立审查，再把意见带回原会话修改。你可以在本地监控台看到谁在执行、谁在等回复、哪些改动已经验收。
+简体中文 · [English](README.en.md) · [一句话安装](#一句话安装) · [下载 Skill](https://github.com/JustJinDev/agent-cast-studio/releases/latest/download/agent-cast-studio.zip)
+
+Agent Cast Studio 是一个可以装进 **Claude Code、Codex 或 Antigravity** 的 Skill。无需更换客户端、迁移会话或学习新的开发环境。
+
+你可以在 Codex 里请 Claude Code 设计方案，也可以在 Claude Code 里把实现交给 Codex。**你在哪个工具里发起协作，哪个工具就是主控。** 它负责拆分任务、协调进度、检查结果，最后在原来的对话里向你交付。
+
+想知道后台发生了什么？打开本地监控台，就能看到任务派给了谁、执行到了哪一步、哪些结果已经验收。平时关着也不影响协作。
 
 [![监控台沟通图，Claude Code 派给 Codex 审查包邮条件，续接测试并验收](docs/assets/dashboard.png)](docs/assets/collaboration.gif)
 
 <details>
-<summary>播放 30 秒演示 · 满 100 元包邮，正好 100 元为什么还收运费？</summary>
+<summary>播放 30 秒演示 · 从派发任务、续接会话到验收结果</summary>
 
 ![Claude Code 发起审查，Codex 找到边界错误，续接补充三个用例，Claude Code 验收](docs/assets/collaboration.gif)
 
@@ -42,19 +48,25 @@ npx skills add https://github.com/JustJinDev/agent-cast-studio --skill agent-cas
 
 ## 第一次协作
 
-在有未提交改动的项目里，对 Claude Code 说：
+在 Claude Code 里讨论好需求后，直接说：
 
 ```text
-请让 Codex 只读审查当前改动，找出最可能导致回归的问题，给出文件位置和复现步骤。你负责核实并验收。双方都不要改文件。
+按刚才定下的方案，你来拆分任务，把实现交给 Codex。每一步完成后，你检查改动、运行测试。有问题就回到同一个 Codex 会话让它修正。最后告诉我做了什么、验证了什么、还有哪些问题需要我决定。
+```
+
+也可以从 Codex 发起。想先试试只读协作，就在有未提交改动的项目里对 Codex 说：
+
+```text
+请让 Claude Code 只读审查当前改动，找出最可能导致回归的问题，给出文件位置和复现步骤。你负责核实并验收。双方都不要改文件。
 ```
 
 接下来可以直接追问：
 
 ```text
-继续刚才的 Codex 会话，让它给出三个边界测试用例，包括预期结果。你核对后验收，不改文件。
+继续刚才的 Claude Code 会话，让它给出三个边界测试用例，包括预期结果。你核对后验收，不改文件。
 ```
 
-在 Codex 里也可以把执行方换成 Claude Code。协作沿用各工具自己的会话、权限和计费方式。**派给 Claude Code 前的额度检查**和监控台里的 Claude「重查」都可能发出一次真实的 Haiku 请求，消耗额度。Antigravity 的实际派单流程仍待端到端验证。
+协作沿用各工具自己的会话、权限和计费方式。**派给 Claude Code 前的额度检查**和监控台里的 Claude「重查」都可能发出一次真实的 Haiku 请求，消耗额度。Antigravity 的实际派单流程仍待端到端验证。
 
 ## 本地监控台
 
