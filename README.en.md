@@ -77,4 +77,4 @@ The dashboard listens on loopback and reads local session logs. The UI can expos
 
 Thanks to 数字生命卡兹克 for [agent-cast](https://github.com/KKKKhazix/khazix-skills/tree/main/agent-cast), which inspired cross-tool delegation. JustJinDev independently maintains Agent Cast Studio. The [MIT license](LICENSE) retains the [upstream copyright notice](https://github.com/KKKKhazix/khazix-skills/blob/main/LICENSE).
 
-See the [Skill](skills/agent-cast-studio/SKILL.md), [CLI reference](skills/agent-cast-studio/references/cli.md) and [protocol design](docs/protocol-design.md) in Chinese.
+See the [Skill](skills/agent-cast-studio/SKILL.md), [CLI reference](skills/agent-cast-studio/references/cli.md), [protocol design](docs/protocol-design.md), and [multi-agent orchestration requirements](docs/orchestration-requirements.md) in Chinese.

@@ -77,7 +77,7 @@ python3 scripts/monitor.py
 
 感谢卡兹克的 [agent-cast](https://github.com/KKKKhazix/khazix-skills/tree/main/agent-cast) 提供跨工具派单的灵感。Agent Cast Studio 由 JustJinDev 独立维护，围绕原会话续接、返工验收、额度检查和本地可视化展开。
 
-查看 [Skill 定义](skills/agent-cast-studio/SKILL.md)、[命令速查](skills/agent-cast-studio/references/cli.md) 和 [协议设计](docs/protocol-design.md)。
+查看 [Skill 定义](skills/agent-cast-studio/SKILL.md)、[命令速查](skills/agent-cast-studio/references/cli.md)、[协议设计](docs/protocol-design.md) 和 [多 Agent 协作调度需求](docs/orchestration-requirements.md)。
 
 ## 许可证
 
