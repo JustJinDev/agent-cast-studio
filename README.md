@@ -66,6 +66,12 @@ npx skills add https://github.com/JustJinDev/agent-cast-studio --skill agent-cas
 继续刚才的 Claude Code 会话，让它给出三个边界测试用例，包括预期结果。你核对后验收，不改文件。
 ```
 
+拿不准方案时，也可以请另一个 AI 独立判断：
+
+```text
+这个方案我还有些不确定，你找 Claude Code 独立分析一下，看看有没有更好的方案。你们意见不同的话，结合项目实际情况自己判断，最后告诉我结论。
+```
+
 协作沿用各工具自己的会话、权限和计费方式。**派给 Claude Code 前的额度检查**和监控台里的 Claude「重查」都可能发出一次真实的 Haiku 请求，消耗额度。Antigravity 的实际派单流程仍待端到端验证。
 
 ## 本地监控台

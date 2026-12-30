@@ -66,6 +66,12 @@ Then follow up in the same conversation:
 Resume the same Claude Code session. Ask for three boundary tests and their expected results. Verify the answer without editing files.
 ```
 
+Not sure about a plan? Ask for an independent opinion:
+
+```text
+I'm not sure about this plan. Ask Claude Code to analyze it independently and see if there's a better option. If you disagree, decide based on what fits this project, then tell me your conclusion.
+```
+
 Each CLI uses its own permissions, account and billing. A Claude Code quota check before dispatch or a manual refresh in the dashboard may send a real Haiku request and consume quota. Antigravity dispatch still needs end-to-end validation.
 
 ## Local dashboard
